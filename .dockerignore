@@ -1,10 +1,13 @@
 .git
+.github
+.env
+.env.*
 .venv
 .pytest_cache
 .vscode
 __pycache__
-*.pyc
-*.pyo
+*.py[cod]
+*.sql
 celerybeat-schedule*
-frontend/node_modules
-frontend/dist
+media
+frontend
