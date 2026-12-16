@@ -1,162 +1,130 @@
-# from datetime import timedelta
-# import pytest
-# from django.contrib.auth import get_user_model
-# from django.utils import timezone
-# from rest_framework.test import APIClient
+from datetime import timedelta
 
-# from appointments.models import Appointment
-# from doctors.models import Doctor
-# from patients.models import Patient
+import pytest
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient
 
-# User = get_user_model()
+from appointments.models import Appointment
+from doctors.models import Doctor
+from patients.models import Patient
 
-
-# @pytest.mark.django_db
-# def test_appointment_creation_success():
-#     doctor_user = User.objects.create_user(
-#         username='abbasi', email='abbasi@example.com', password='Password@123', role='DOCTOR'
-#     )
-#     patient_user = User.objects.create_user(
-#         username='arbazi', email='arbazi@example.com', password='Khan@1028', role='PATIENT'
-#     )
-
-#     doctor_profile = Doctor.objects.get(user=doctor_user)
-#     patient_profile = Patient.objects.get(user=patient_user)
-
-#     client = APIClient()
-#     client.force_authenticate(user=patient_user)
-
-#     future_date = (timezone.now() + timedelta(days=5)).isoformat()
-
-#     response = client.post(
-#         '/api/appointments/',
-#         {
-#             'doctor': doctor_profile.id,
-#             'date': future_date,
-#             'problem': 'Test problem',
-#             'status': 'PENDING',
-#         },
-#     )
-
-#     assert response.status_code == 201
-#     assert response.data['problem'] == 'Test problem'
-#     assert response.data['doctor'] == doctor_profile.id
-#     assert response.data['patient'] == patient_profile.id
+User = get_user_model()
 
 
-# @pytest.mark.django_db
-# def test_appointment_creation_invalid_doctor():
-#     patient_user = User.objects.create_user(
-#         username='arbaz_2', email='arbaz_2@example.com', password='Khan@1028', role='PATIENT'
-#     )
+@pytest.mark.django_db
+def test_appointments_requires_authentication():
+    client = APIClient()
+    response = client.get('/api/appointments/')
 
-#     client = APIClient()
-#     client.force_authenticate(user=patient_user)
-
-#     future_date = (timezone.now() + timedelta(days=5)).isoformat()
-
-#     response = client.post(
-#         '/api/appointments/',
-#         {
-#             'doctor': 9999,
-#             'date': future_date,
-#             'problem': 'Test problem',
-#         },
-#     )
-
-#     assert response.status_code == 400
-#     assert 'doctor' in response.data
+    assert response.status_code == 401
 
 
-# @pytest.mark.django_db
-# def test_appointment_creation_past_date():
-#     doctor_user = User.objects.create_user(
-#         username='dr_smith_3', email='dr_smith_3@example.com', password='Password@123', role='DOCTOR'
-#     )
-#     patient_user = User.objects.create_user(
-#         username='arbaz_3', email='arbaz_3@example.com', password='Khan@1028', role='PATIENT'
-#     )
-#     doctor_profile = Doctor.objects.get(user=doctor_user)
+@pytest.mark.django_db
+def test_create_and_list_appointment():
+    doctor_user = User.objects.create_user(
+        username='dr_abbasi',
+        email='dr_abbasi@example.com',
+        password='Password@123',
+        role='DOCTOR',
+    )
+    patient_user = User.objects.create_user(
+        username='patient_ali',
+        email='patient_ali@example.com',
+        password='Password@123',
+        role='PATIENT',
+    )
+    doctor = Doctor.objects.get(user=doctor_user)
+    patient = Patient.objects.get(user=patient_user)
 
-#     client = APIClient()
-#     client.force_authenticate(user=patient_user)
+    client = APIClient()
+    client.force_authenticate(user=patient_user)
 
-#     past_date = (timezone.now() - timedelta(days=2)).isoformat()
+    future_date = (timezone.now() + timedelta(days=3)).isoformat()
+    create_res = client.post(
+        '/api/appointments/',
+        {
+            'doctor': doctor.id,
+            'date': future_date,
+            'problem': 'Routine checkup',
+        },
+    )
 
-#     response = client.post(
-#         '/api/appointments/',
-#         {
-#             'doctor': doctor_profile.id,
-#             'date': past_date,
-#             'problem': 'Test problem',
-#         },
-#     )
+    assert create_res.status_code == 201
+    assert create_res.data['doctor'] == doctor.id
+    assert create_res.data['patient'] == patient.id
+    assert create_res.data['problem'] == 'Routine checkup'
 
-#     assert response.status_code == 400
-#     assert 'date' in response.data
-
-
-
-
-
-# @pytest.mark.django_db
-# def test_appointment_detail_and_update():
-#     doctor_user = User.objects.create_user(
-#         username='dr_smith_5', email='dr_smith_5@example.com', password='Password@123', role='DOCTOR'
-#     )
-#     patient_user = User.objects.create_user(
-#         username='arbaz_5', email='arbaz_5@example.com', password='Khan@1028', role='PATIENT'
-#     )
-#     doctor_profile = Doctor.objects.get(user=doctor_user)
-#     patient_profile = Patient.objects.get(user=patient_user)
-
-#     future_date = timezone.now() + timedelta(days=2)
-#     appointment = Appointment.objects.create(
-#         patient=patient_profile,
-#         doctor=doctor_profile,
-#         date=future_date,
-#         problem='Fever',
-#         status='PENDING',
-#     )
-
-#     client = APIClient()
-#     client.force_authenticate(user=doctor_user)
-
-#     response = client.get(f'/api/appointments/{appointment.id}/')
-#     assert response.status_code == 200
-#     assert response.data['problem'] == 'Fever'
-
-#     update_response = client.patch(
-#         f'/api/appointments/{appointment.id}/', {'status': 'APPROVED'}
-#     )
-#     assert update_response.status_code == 200
-#     assert update_response.data['status'] == 'APPROVED'
+    list_res = client.get('/api/appointments/')
+    assert list_res.status_code == 200
+    assert len(list_res.data) == 1
 
 
-# @pytest.mark.django_db
-# def test_appointment_deletion():
-#     doctor_user = User.objects.create_user(
-#         username='dr_smith_6', email='dr_smith_6@example.com', password='Password@123', role='DOCTOR'
-#     )
-#     patient_user = User.objects.create_user(
-#         username='arbaz_6', email='arbaz_6@example.com', password='Khan@1028', role='PATIENT'
-#     )
-#     doctor_profile = Doctor.objects.get(user=doctor_user)
-#     patient_profile = Patient.objects.get(user=patient_user)
+@pytest.mark.django_db
+def test_create_appointment_past_date_rejected():
+    doctor_user = User.objects.create_user(
+        username='dr_sara',
+        email='dr_sara@example.com',
+        password='Password@123',
+        role='DOCTOR',
+    )
+    patient_user = User.objects.create_user(
+        username='patient_zain',
+        email='patient_zain@example.com',
+        password='Password@123',
+        role='PATIENT',
+    )
+    doctor = Doctor.objects.get(user=doctor_user)
 
-#     future_date = timezone.now() + timedelta(days=2)
-#     appointment = Appointment.objects.create(
-#         patient=patient_profile,
-#         doctor=doctor_profile,
-#         date=future_date,
-#         problem='Fever',
-#         status='PENDING',
-#     )
+    client = APIClient()
+    client.force_authenticate(user=patient_user)
 
-#     client = APIClient()
-#     client.force_authenticate(user=patient_user)
+    past_date = (timezone.now() - timedelta(days=1)).isoformat()
+    response = client.post(
+        '/api/appointments/',
+        {
+            'doctor': doctor.id,
+            'date': past_date,
+            'problem': 'Headache',
+        },
+    )
 
-#     delete_response = client.delete(f'/api/appointments/{appointment.id}/')
-#     assert delete_response.status_code == 204
-#     assert not Appointment.objects.filter(id=appointment.id).exists()
+    assert response.status_code == 400
+    assert 'date' in response.data
 
+
+@pytest.mark.django_db
+def test_update_and_delete_appointment():
+    doctor_user = User.objects.create_user(
+        username='dr_khan',
+        email='dr_khan@example.com',
+        password='Password@123',
+        role='DOCTOR',
+    )
+    patient_user = User.objects.create_user(
+        username='patient_omar',
+        email='patient_omar@example.com',
+        password='Password@123',
+        role='PATIENT',
+    )
+    appointment = Appointment.objects.create(
+        patient=Patient.objects.get(user=patient_user),
+        doctor=Doctor.objects.get(user=doctor_user),
+        date=timezone.now() + timedelta(days=2),
+        problem='Fever',
+        status='PENDING',
+    )
+
+    client = APIClient()
+    client.force_authenticate(user=doctor_user)
+
+    patch_res = client.patch(
+        f'/api/appointments/{appointment.id}/',
+        {'status': 'APPROVED'},
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.data['status'] == 'APPROVED'
+
+    delete_res = client.delete(f'/api/appointments/{appointment.id}/')
+    assert delete_res.status_code == 204
+    assert not Appointment.objects.filter(id=appointment.id).exists()
