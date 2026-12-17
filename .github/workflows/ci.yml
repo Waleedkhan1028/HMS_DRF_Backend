@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   test:
+    name: Verify
     runs-on: ubuntu-latest
     services:
       mysql:
