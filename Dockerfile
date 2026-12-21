@@ -17,10 +17,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Collect Django admin and DRF static files into STATIC_ROOT for WhiteNoise
-RUN SECRET_KEY=collectstatic-build-key DB_PASSWORD=collectstatic-build-pass \
-    python manage.py collectstatic --noinput
-
 EXPOSE 8000
 
-CMD ["sh", "-c", "python manage.py migrate --noinput && daphne -b 0.0.0.0 -p ${PORT:-8000} core.asgi:application"]
+CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "core.asgi:application"]
