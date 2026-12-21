@@ -42,3 +42,4 @@ python-dotenv==1.2.4
 celery==5.7.0
 redis==8.2.0
 twilio==9.14.0
+whitenoise==6.12.0
