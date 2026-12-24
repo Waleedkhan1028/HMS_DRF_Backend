@@ -1,25 +1,35 @@
-from rest_framework import viewsets, permissions
+from rest_framework import viewsets
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from drf_spectacular.utils import extend_schema, OpenApiResponse
+from django_filters.rest_framework import DjangoFilterBackend
 
+from core.permissions import HasRole
 from .models import LabTest, LabReport
 from .serializers import LabTestSerializer, LabReportSerializer
-from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiResponse
-from django_filters.rest_framework import DjangoFilterBackend
+
+
+class LabCatalogPermission(HasRole):
+    allowed_roles = ('LAB_TECH', 'DOCTOR', 'ADMIN')
+
+
+class LabReportAccessPermission(HasRole):
+    allowed_roles = ('LAB_TECH', 'DOCTOR', 'PATIENT', 'ADMIN')
+
 
 class LabTestViewSet(viewsets.ModelViewSet):
     queryset = LabTest.objects.all()
     serializer_class = LabTestSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [LabCatalogPermission]
 
     def perform_create(self, serializer):
-        if self.request.user.role not in ["ADMIN", "DOCTOR"]:
-            raise PermissionDenied("Only doctors and admins can create lab tests.")
+        if self.request.user.role not in ["ADMIN", "LAB_TECH"]:
+            raise PermissionDenied("Only lab technicians and admins can create lab tests.")
         serializer.save()
 
     def perform_update(self, serializer):
-        if self.request.user.role not in ["ADMIN", "DOCTOR"]:
-            raise PermissionDenied("Only doctors and admins can update lab tests.")
+        if self.request.user.role not in ["ADMIN", "LAB_TECH"]:
+            raise PermissionDenied("Only lab technicians and admins can update lab tests.")
         serializer.save()
 
     def perform_destroy(self, instance):
@@ -27,27 +37,23 @@ class LabTestViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Only admins can delete lab tests.")
         instance.delete()
 
+
 @extend_schema(
     summary="Lab Report ViewSet",
-    description="ViewSet for managing lab reports. Only doctors and admins can create, update, or delete lab reports. Patients can view their own lab reports.",
-    # parameters=[
-    #     OpenApiParameter(
-    #         name="appointment",
-    #         type=str,
-    #         location=OpenApiParameter.QUERY,
-    #         description="Filter lab reports by appointment ID.",
-    #     )
-    # ],
+    description=(
+        "Doctors and admins order lab reports; lab technicians and admins enter results "
+        "and upload report files; patients can view and download their own reports."
+    ),
     responses={
         200: OpenApiResponse(
             response=LabReportSerializer(many=True),
             description="Lab reports retrieved successfully.",
         )
-            }
-)      
+    },
+)
 class LabReportViewSet(viewsets.ModelViewSet):
     serializer_class = LabReportSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [LabReportAccessPermission]
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ['appointment_id']
 
@@ -59,15 +65,15 @@ class LabReportViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-
         if user.role == "PATIENT":
             qs = LabReport.objects.filter(appointment__patient__user=user)
         elif user.role == "DOCTOR":
             qs = LabReport.objects.filter(appointment__doctor__user=user)
-        else:
+        elif user.role in ["LAB_TECH", "ADMIN"]:
             qs = LabReport.objects.all()
+        else:
+            qs = LabReport.objects.none()
 
-       
         appointment_id = self.request.query_params.get('appointment')
         if appointment_id:
             qs = qs.filter(appointment__id=appointment_id)
@@ -76,15 +82,18 @@ class LabReportViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         if self.request.user.role not in ["ADMIN", "DOCTOR"]:
-            raise PermissionDenied("Only doctors and admins can create lab reports.")
+            raise PermissionDenied("Only doctors and admins can order lab reports.")
+        appointment = serializer.validated_data.get("appointment")
+        if self.request.user.role == "DOCTOR" and appointment.doctor.user != self.request.user:
+            raise PermissionDenied("You can only order lab tests for your own appointments.")
         serializer.save()
 
     def perform_update(self, serializer):
-        if self.request.user.role not in ["ADMIN", "DOCTOR"]:
-            raise PermissionDenied("Only doctors and admins can update lab reports.")
+        if self.request.user.role not in ["ADMIN", "LAB_TECH"]:
+            raise PermissionDenied("Only lab technicians and admins can update lab reports.")
         serializer.save()
 
     def perform_destroy(self, instance):
-        if self.request.user.role not in ["ADMIN", "DOCTOR"]:
-            raise PermissionDenied("Only doctors and admins can delete lab reports.")
+        if self.request.user.role != "ADMIN":
+            raise PermissionDenied("Only admins can delete lab reports.")
         instance.delete()
