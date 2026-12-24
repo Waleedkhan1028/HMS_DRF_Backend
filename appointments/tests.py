@@ -107,6 +107,12 @@ def test_update_and_delete_appointment():
         password='Password@123',
         role='PATIENT',
     )
+    other_patient = User.objects.create_user(
+        username='patient_other',
+        email='patient_other@example.com',
+        password='Password@123',
+        role='PATIENT',
+    )
     appointment = Appointment.objects.create(
         patient=Patient.objects.get(user=patient_user),
         doctor=Doctor.objects.get(user=doctor_user),
@@ -116,8 +122,10 @@ def test_update_and_delete_appointment():
     )
 
     client = APIClient()
-    client.force_authenticate(user=doctor_user)
+    client.force_authenticate(user=other_patient)
+    assert client.get(f'/api/appointments/{appointment.id}/').status_code == 403
 
+    client.force_authenticate(user=doctor_user)
     patch_res = client.patch(
         f'/api/appointments/{appointment.id}/',
         {'status': 'APPROVED'},
@@ -125,6 +133,7 @@ def test_update_and_delete_appointment():
     assert patch_res.status_code == 200
     assert patch_res.data['status'] == 'APPROVED'
 
+    client.force_authenticate(user=patient_user)
     delete_res = client.delete(f'/api/appointments/{appointment.id}/')
     assert delete_res.status_code == 204
     assert not Appointment.objects.filter(id=appointment.id).exists()

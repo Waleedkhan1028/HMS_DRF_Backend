@@ -14,16 +14,16 @@ def test_lab_tests_requires_authentication():
 
 
 @pytest.mark.django_db
-def test_doctor_can_create_and_list_lab_test():
-    doctor = User.objects.create_user(
-        username='dr_lab',
-        email='dr_lab@example.com',
+def test_lab_tech_can_create_and_list_lab_test():
+    lab_tech = User.objects.create_user(
+        username='tech_lab',
+        email='tech_lab@example.com',
         password='Password@123',
-        role='DOCTOR',
+        role='LAB_TECH',
     )
 
     client = APIClient()
-    client.force_authenticate(user=doctor)
+    client.force_authenticate(user=lab_tech)
 
     create_res = client.post(
         '/api/lab/tests/',
@@ -42,7 +42,13 @@ def test_doctor_can_create_and_list_lab_test():
 
 
 @pytest.mark.django_db
-def test_patient_cannot_create_lab_test():
+def test_doctor_and_patient_cannot_create_lab_test():
+    doctor = User.objects.create_user(
+        username='dr_lab',
+        email='dr_lab@example.com',
+        password='Password@123',
+        role='DOCTOR',
+    )
     patient = User.objects.create_user(
         username='patient_lab',
         email='patient_lab@example.com',
@@ -51,14 +57,14 @@ def test_patient_cannot_create_lab_test():
     )
 
     client = APIClient()
-    client.force_authenticate(user=patient)
+    payload = {
+        'name': 'MRI Brain',
+        'description': 'Imaging scan',
+        'price': '12000.00',
+    }
 
-    response = client.post(
-        '/api/lab/tests/',
-        {
-            'name': 'MRI Brain',
-            'description': 'Imaging scan',
-            'price': '12000.00',
-        },
-    )
-    assert response.status_code == 403
+    client.force_authenticate(user=doctor)
+    assert client.post('/api/lab/tests/', payload).status_code == 403
+
+    client.force_authenticate(user=patient)
+    assert client.get('/api/lab/tests/').status_code == 403

@@ -24,6 +24,47 @@ def test_register_user():
 
 
 @pytest.mark.django_db
+def test_register_staff_role_rejected():
+    client = APIClient()
+    response = client.post(
+        '/api/accounts/users/register/',
+        {
+            'username': 'fakeadmin',
+            'email': 'fakeadmin@example.com',
+            'password': 'Password@123',
+            'role': 'ADMIN',
+        },
+    )
+
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_admin_can_create_staff_user():
+    admin = User.objects.create_user(
+        username='admin1',
+        email='admin1@example.com',
+        password='Password@123',
+        role='ADMIN',
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+
+    response = client.post(
+        '/api/accounts/users/staff/',
+        {
+            'username': 'pharm1',
+            'email': 'pharm1@example.com',
+            'password': 'Password@123',
+            'role': 'PHARMACIST',
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.data['role'] == 'PHARMACIST'
+
+
+@pytest.mark.django_db
 def test_login_success():
     User.objects.create_user(
         username='waleed',

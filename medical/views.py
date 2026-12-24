@@ -143,7 +143,12 @@ class PrescriptionListView(APIView):
             prescriptions = Prescription.objects.filter(appointment__patient__user=user)
         elif user.role == 'DOCTOR':
             prescriptions = Prescription.objects.filter(appointment__doctor__user=user)
-        else:
+        elif user.role in ('PHARMACIST', 'ADMIN'):
             prescriptions = Prescription.objects.all()
+        else:
+            return Response(
+                {"error": "You do not have permission to view prescriptions."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         serializer = PrescriptionSerializer(prescriptions, many=True)
         return Response(serializer.data)
